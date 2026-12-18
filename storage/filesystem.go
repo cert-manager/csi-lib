@@ -104,6 +104,13 @@ func (f *Filesystem) ListVolumes() ([]string, error) {
 
 	var vols []string
 	for _, dir := range dirs {
+		if !dir.IsDir() {
+			f.log.Info("Entry in volume directory is not a directory - deleting stray file", "name", dir.Name())
+			if err := f.RemoveVolume(dir.Name()); err != nil {
+				return nil, fmt.Errorf("deleting stray file: %w", err)
+			}
+			continue
+		}
 		_, err := f.fs.Stat(f.metadataPathForVolumeID(dir.Name()))
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -165,12 +172,43 @@ func (f *Filesystem) WriteMetadata(volumeID string, meta metadata.Metadata) erro
 		return fmt.Errorf("%v", err)
 	}
 
-	return os.WriteFile(f.metadataPathForVolumeID(volumeID), metaBytes, readWriteUserFileMode)
+	targetPath := f.metadataPathForVolumeID(volumeID)
+	tmpFile, err := os.CreateTemp(f.volumePath(volumeID), ".metadata-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmpFile.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	if err := tmpFile.Chmod(readWriteUserFileMode); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if _, err := tmpFile.Write(metaBytes); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, targetPath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func (f *Filesystem) RegisterMetadata(meta metadata.Metadata) (bool, error) {
 	existingMeta, err := f.ReadMetadata(meta.VolumeID)
-	if errors.Is(err, ErrNotFound) {
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			return false, err
+		}
 		// Ensure directory structure for the volume exists
 		if err := f.ensureVolumeDirectory(meta.VolumeID); err != nil {
 			return false, err
