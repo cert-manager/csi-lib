@@ -29,10 +29,8 @@ import (
 func Test_restConfigForMetadataTokenRequestEmptyAud(t *testing.T) {
 	var (
 		baseRestConfig = &rest.Config{
-			Host: "my-host",
-			TLSClientConfig: rest.TLSClientConfig{
-				ServerName: "my-server",
-			},
+			Host:        "my-host",
+			ServerName:  "my-server",
 			BearerToken: "my-token",
 			UserAgent:   "csi.cert-manager.io/unit-tests",
 			Timeout:     time.Millisecond,
@@ -86,10 +84,8 @@ func Test_restConfigForMetadataTokenRequestEmptyAud(t *testing.T) {
 		`,
 			},
 			expRestConfig: &rest.Config{
-				Host: "my-host",
-				TLSClientConfig: rest.TLSClientConfig{
-					ServerName: "my-server",
-				},
+				Host:        "my-host",
+				ServerName:  "my-server",
 				UserAgent:   "csi.cert-manager.io/unit-tests",
 				Timeout:     time.Millisecond,
 				BearerToken: "empty-aud-token",
@@ -116,10 +112,8 @@ func Test_restConfigForMetadataTokenRequestEmptyAud(t *testing.T) {
 		`,
 			},
 			expRestConfig: &rest.Config{
-				Host: "my-host",
-				TLSClientConfig: rest.TLSClientConfig{
-					ServerName: "my-server",
-				},
+				Host:        "my-host",
+				ServerName:  "my-server",
 				UserAgent:   "csi.cert-manager.io/unit-tests",
 				Timeout:     time.Millisecond,
 				BearerToken: "another-empty-aud-token",

@@ -196,7 +196,7 @@ certmanager_csi_managed_volume_count{node="f56fd9f8b"} 0
 	// Create a self-signed Certificate and wait for it to be issued
 	privKey := testcrypto.MustCreatePEMPrivateKey(t)
 	certTemplate := &cmapi.Certificate{
-		ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace, Name: "test"},
+		Namespace: testNamespace, Name: "test",
 		Spec: cmapi.CertificateSpec{
 			CommonName: "test.example.com",
 		},
