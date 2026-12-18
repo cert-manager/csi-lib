@@ -691,12 +691,10 @@ func Test_calculateNextIssuanceTime(t *testing.T) {
 
 func cr(crName, crNamespace, nodeID, volumeID string) *cmapi.CertificateRequest {
 	return &cmapi.CertificateRequest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      crName,
-			Namespace: crNamespace,
-			Labels: map[string]string{
-				internalapi.NodeIDHashLabelKey:   internalapiutil.HashIdentifier(nodeID),
-				internalapi.VolumeIDHashLabelKey: internalapiutil.HashIdentifier(volumeID),
-			},
+		Name:      crName,
+		Namespace: crNamespace,
+		Labels: map[string]string{
+			internalapi.NodeIDHashLabelKey:   internalapiutil.HashIdentifier(nodeID),
+			internalapi.VolumeIDHashLabelKey: internalapiutil.HashIdentifier(volumeID),
 		}}
 }

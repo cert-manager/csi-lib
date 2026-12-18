@@ -158,13 +158,11 @@ func TestManager_CleansUpOldRequests(t *testing.T) {
 		internalapi.VolumeIDHashLabelKey: internalapiutil.HashIdentifier("volume-id"),
 	}
 	cr := &cmapi.CertificateRequest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-cr",
-			Namespace: "testns",
-			Labels:    crLabels,
-		},
-		Spec:   cmapi.CertificateRequestSpec{},
-		Status: cmapi.CertificateRequestStatus{},
+		Name:      "test-cr",
+		Namespace: "testns",
+		Labels:    crLabels,
+		Spec:      cmapi.CertificateRequestSpec{},
+		Status:    cmapi.CertificateRequestStatus{},
 	}
 	cr, err := opts.Client.CertmanagerV1().CertificateRequests(cr.Namespace).Create(ctx, cr, metav1.CreateOptions{})
 	if err != nil {

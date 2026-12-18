@@ -61,7 +61,7 @@ func TestCertificateRequestMetrics(t *testing.T) {
 	// private key to be used to generate X509 certificate
 	privKey := testcrypto.MustCreatePEMPrivateKey(t)
 	certTemplate := &cmapi.Certificate{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "test-ns", Name: "test-cert"},
+		Namespace: "test-ns", Name: "test-cert",
 		Spec: cmapi.CertificateSpec{
 			CommonName: "test.example.com",
 		},
@@ -263,7 +263,7 @@ func TestCertificateRequestCache(t *testing.T) {
 	// private key to be used to generate X509 certificate
 	privKey := testcrypto.MustCreatePEMPrivateKey(t)
 	certTemplate := &cmapi.Certificate{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "testns", Name: "test"},
+		Namespace: "testns", Name: "test",
 		Spec: cmapi.CertificateSpec{
 			CommonName: "test.example.com",
 		},

@@ -711,21 +711,19 @@ func (m *Manager) labelSelectorForVolume(volumeID string) (labels.Selector, erro
 // created resource.
 func (m *Manager) submitRequest(ctx context.Context, meta metadata.Metadata, csrBundle *CertificateRequestBundle, csrPEM []byte) (*cmapi.CertificateRequest, error) {
 	req := &cmapi.CertificateRequest{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        m.requestNameGenerator(),
-			Namespace:   csrBundle.Namespace,
-			Annotations: csrBundle.Annotations,
-			Labels: map[string]string{
-				internalapi.NodeIDHashLabelKey:   m.nodeNameHash,
-				internalapi.VolumeIDHashLabelKey: internalapiutil.HashIdentifier(meta.VolumeID),
-			},
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion: "v1",
-					Kind:       "Pod",
-					Name:       meta.VolumeContext["csi.storage.k8s.io/pod.name"],
-					UID:        types.UID(meta.VolumeContext["csi.storage.k8s.io/pod.uid"]),
-				},
+		Name:        m.requestNameGenerator(),
+		Namespace:   csrBundle.Namespace,
+		Annotations: csrBundle.Annotations,
+		Labels: map[string]string{
+			internalapi.NodeIDHashLabelKey:   m.nodeNameHash,
+			internalapi.VolumeIDHashLabelKey: internalapiutil.HashIdentifier(meta.VolumeID),
+		},
+		OwnerReferences: []metav1.OwnerReference{
+			{
+				APIVersion: "v1",
+				Kind:       "Pod",
+				Name:       meta.VolumeContext["csi.storage.k8s.io/pod.name"],
+				UID:        types.UID(meta.VolumeContext["csi.storage.k8s.io/pod.uid"]),
 			},
 		},
 		Spec: cmapi.CertificateRequestSpec{
