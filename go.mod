@@ -14,7 +14,7 @@ require (
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/mount-utils v0.37.4
+	k8s.io/mount-utils v0.38.0
 	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 )
 
