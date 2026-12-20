@@ -522,6 +522,12 @@ func (m *Manager) findPendingRequest(meta metadata.Metadata) (*cmapi.Certificate
 }
 
 func certificateRequestCanBeResumed(req *cmapi.CertificateRequest) bool {
+	// A denied request is never approved later. Not every issuer sets a Ready
+	// condition on a denied request, so check for denial explicitly.
+	if apiutil.CertificateRequestIsDenied(req) {
+		return false
+	}
+
 	for _, cond := range req.Status.Conditions {
 		if cond.Type == cmapi.CertificateRequestConditionReady {
 			switch cond.Reason {

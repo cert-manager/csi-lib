@@ -531,6 +531,42 @@ func TestManager_issue_wrapsNotReadyError(t *testing.T) {
 	assert.Contains(t, err.Error(), "gate not yet met")
 }
 
+// TestManager_issue_replacesDeniedRequest checks that a denied request which
+// has no Ready condition is replaced with a new request on the next attempt.
+// Issuers outside the cert-manager.io group may never set a Ready condition
+// on a denied request.
+func TestManager_issue_replacesDeniedRequest(t *testing.T) {
+	opts := newDefaultTestOptions(t)
+	m, err := NewManager(opts)
+	require.NoError(t, err)
+	defer m.Stop()
+
+	names := []string{"first", "second"}
+	m.requestNameGenerator = func() string {
+		name := names[0]
+		names = names[1:]
+		return name
+	}
+
+	store := opts.MetadataReader.(storage.Interface)
+	meta := metadata.Metadata{VolumeID: "vol-id", TargetPath: "/fake/path"}
+	_, err = store.RegisterMetadata(meta)
+	require.NoError(t, err)
+
+	go testutil.SetCertificateRequestConditions(t.Context(), t, opts.Client, defaultTestNamespace,
+		cmapi.CertificateRequestCondition{Type: cmapi.CertificateRequestConditionDenied, Status: cmmeta.ConditionTrue, Reason: "SetByTest", Message: "denied"})
+
+	err = m.issue(t.Context(), meta.VolumeID)
+	require.ErrorContains(t, err, `request "first" has been denied`)
+
+	// Nothing approves or denies the second request, so stop waiting for it
+	// after a short time.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err = m.issue(ctx, meta.VolumeID)
+	require.ErrorContains(t, err, `request "second"`)
+}
+
 // TestManager_NewManager_defaultsGateBackoffConfig locks in the chosen
 // defaults for GateBackoffConfig so changes to the defaults are explicit.
 func TestManager_NewManager_defaultsGateBackoffConfig(t *testing.T) {
