@@ -178,17 +178,8 @@ func (f *Filesystem) WriteMetadata(volumeID string, meta metadata.Metadata) erro
 		return err
 	}
 	tmpName := tmpFile.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpName)
-		}
-	}()
+	defer os.Remove(tmpName)
 
-	if err := tmpFile.Chmod(readWriteUserFileMode); err != nil {
-		_ = tmpFile.Close()
-		return err
-	}
 	if _, err := tmpFile.Write(metaBytes); err != nil {
 		_ = tmpFile.Close()
 		return err
@@ -196,11 +187,7 @@ func (f *Filesystem) WriteMetadata(volumeID string, meta metadata.Metadata) erro
 	if err := tmpFile.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, targetPath); err != nil {
-		return err
-	}
-	cleanup = false
-	return nil
+	return os.Rename(tmpName, targetPath)
 }
 
 func (f *Filesystem) RegisterMetadata(meta metadata.Metadata) (bool, error) {
