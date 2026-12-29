@@ -18,7 +18,11 @@ package storage
 
 import (
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -253,5 +257,134 @@ func Test_fsGroupForMetadata(t *testing.T) {
 				t.Errorf("unexpected gid, exp=%v got=%v", test.expGID, gid)
 			}
 		})
+	}
+}
+
+func TestFilesystem_RegisterMetadata_PropagatesReadError(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	backend := &Filesystem{
+		fs: fstest.MapFS{
+			"inmemfs/vol-1/metadata.json": &fstest.MapFile{Data: []byte("{")},
+		},
+	}
+
+	registered, err := backend.RegisterMetadata(metadata.Metadata{
+		VolumeID:      "vol-1",
+		VolumeContext: map[string]string{"k": "v"},
+	})
+	if registered {
+		t.Fatalf("expected registered=false, got true")
+	}
+	if !errors.Is(err, ErrInvalidJSON) {
+		t.Fatalf("expected ErrInvalidJSON, got: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join("inmemfs", "metadata.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected no root inmemfs/metadata.json file, stat err: %v", statErr)
+	}
+}
+
+func TestFilesystem_ListVolumes_SkipsAndRemovesNonDirectoryEntries(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	if err := os.MkdirAll(filepath.Join("inmemfs", "valid-vol"), 0o700); err != nil {
+		t.Fatalf("mkdir valid-vol: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join("inmemfs", "valid-vol", "metadata.json"), []byte(`{"volumeID":"valid-vol"}`), 0o600); err != nil {
+		t.Fatalf("write valid metadata: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join("inmemfs", "metadata.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatalf("write stray file: %v", err)
+	}
+
+	backend := &Filesystem{
+		fs: os.DirFS(".").(fs.StatFS),
+	}
+
+	vols, err := backend.ListVolumes()
+	if err != nil {
+		t.Fatalf("unexpected error listing volumes: %v", err)
+	}
+	if !reflect.DeepEqual(vols, []string{"valid-vol"}) {
+		t.Fatalf("expected [valid-vol], got %v", vols)
+	}
+	if _, statErr := os.Stat(filepath.Join("inmemfs", "metadata.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected stray inmemfs/metadata.json to be removed, stat err: %v", statErr)
+	}
+}
+
+func TestFilesystem_WriteMetadata_AtomicConcurrentRead(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	volDir := filepath.Join("inmemfs", "vol-1")
+	if err := os.MkdirAll(volDir, 0o700); err != nil {
+		t.Fatalf("mkdir vol-1: %v", err)
+	}
+
+	backend := &Filesystem{
+		fs: os.DirFS(".").(fs.StatFS),
+	}
+	meta1 := metadata.Metadata{VolumeID: "vol-1", VolumeContext: map[string]string{"gen": "1"}}
+	meta2 := metadata.Metadata{VolumeID: "vol-1", VolumeContext: map[string]string{"gen": "2"}}
+	if err := backend.WriteMetadata("vol-1", meta1); err != nil {
+		t.Fatalf("initial write metadata: %v", err)
+	}
+
+	info, err := os.Stat(filepath.Join(volDir, "metadata.json"))
+	if err != nil {
+		t.Fatalf("stat metadata.json: %v", err)
+	}
+	if info.Mode().Perm() != readWriteUserFileMode {
+		t.Fatalf("expected file mode %o, got %o", readWriteUserFileMode, info.Mode().Perm())
+	}
+
+	done := make(chan struct{})
+	errCh := make(chan error, 16)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					if _, readErr := backend.ReadMetadata("vol-1"); readErr != nil {
+						select {
+						case errCh <- readErr:
+						default:
+						}
+						return
+					}
+				}
+			}
+		})
+	}
+
+	for i := range 200 {
+		m := meta1
+		if i%2 == 0 {
+			m = meta2
+		}
+		if err := backend.WriteMetadata("vol-1", m); err != nil {
+			close(done)
+			wg.Wait()
+			t.Fatalf("write metadata %d: %v", i, err)
+		}
+	}
+	close(done)
+	wg.Wait()
+
+	select {
+	case readErr := <-errCh:
+		t.Fatalf("concurrent ReadMetadata failed during WriteMetadata: %v", readErr)
+	default:
+	}
+
+	entries, err := os.ReadDir(volDir)
+	if err != nil {
+		t.Fatalf("readdir volDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "metadata.json" {
+		t.Fatalf("expected only metadata.json in %s, got %+v", volDir, entries)
 	}
 }
