@@ -625,6 +625,9 @@ func (m *Manager) handleRequest(ctx context.Context, volumeID string, meta metad
 	// writing to the storage layer.
 	renewalPoint, err := calculateNextIssuanceTime(req.Status.Certificate)
 	if err != nil {
+		// An issued request is resumable while its private key is cached, so
+		// drop the key to make the next attempt create a new request.
+		m.deletePendingRequestPrivateKey(req.UID)
 		return fmt.Errorf("calculating next issuance time: %w", err)
 	}
 	meta.NextIssuanceTime = &renewalPoint
