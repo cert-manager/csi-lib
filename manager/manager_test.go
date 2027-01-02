@@ -687,6 +687,32 @@ func TestManager_cleanupStaleRequests(t *testing.T) {
 	}
 }
 
+func TestManager_issue_createsNewRequestAfterInvalidCertificate(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second*10)
+	defer cancel()
+
+	opts := newDefaultTestOptions(t)
+	m, err := NewManager(opts)
+	require.NoError(t, err)
+	defer m.Stop()
+
+	store := opts.MetadataReader.(storage.Interface)
+	meta := metadata.Metadata{
+		VolumeID:   "vol-id",
+		TargetPath: "/fake/path",
+	}
+	_, err = store.RegisterMetadata(meta)
+	require.NoError(t, err)
+
+	go testutil.IssueOneRequest(ctx, t, opts.Client, defaultTestNamespace, []byte("not a certificate"), []byte("ca bytes"))
+	require.ErrorContains(t, m.issue(ctx, meta.VolumeID), "no PEM data found")
+
+	// IssueAllRequests skips requests that already have a certificate, so the
+	// second attempt can only succeed if it creates a new request.
+	go testutil.IssueAllRequests(ctx, t, opts.Client, defaultTestNamespace, selfSignedExampleCertificate, []byte("ca bytes"))
+	require.NoError(t, m.issue(ctx, meta.VolumeID))
+}
+
 func Test_calculateNextIssuanceTime(t *testing.T) {
 	notBefore := time.Date(1970, time.January, 1, 0, 0, 0, 0, time.UTC)
 	notAfter := time.Date(1970, time.January, 4, 0, 0, 0, 0, time.UTC)
@@ -707,19 +733,44 @@ func Test_calculateNextIssuanceTime(t *testing.T) {
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 
 	tests := map[string]struct {
+		chain   []byte
 		expTime time.Time
-		expErr  bool
+		expErr  string
 	}{
 		"if no attributes given, return 2/3rd certificate lifetime": {
+			chain:   certPEM,
 			expTime: notBefore.AddDate(0, 0, 2),
-			expErr:  false,
+		},
+		"a nil chain is rejected": {
+			chain:  nil,
+			expErr: "no PEM data found",
+		},
+		"an empty chain is rejected": {
+			chain:  []byte{},
+			expErr: "no PEM data found",
+		},
+		"a chain that is not PEM is rejected": {
+			chain:  []byte("this is not a PEM encoded certificate"),
+			expErr: "no PEM data found",
+		},
+		"a truncated PEM block is rejected": {
+			chain:  certPEM[:len(certPEM)/2],
+			expErr: "no PEM data found",
+		},
+		"a PEM block containing bytes that are not DER is rejected": {
+			chain:  pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not DER")}),
+			expErr: "x509: malformed certificate",
 		},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			renewTime, err := calculateNextIssuanceTime(certPEM)
-			assert.Equal(t, test.expErr, err != nil)
+			renewTime, err := calculateNextIssuanceTime(test.chain)
+			if test.expErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, test.expErr)
+			}
 			assert.Equal(t, test.expTime, renewTime)
 		})
 	}
